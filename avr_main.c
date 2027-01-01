@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <avr/pgmspace.h>
@@ -10,7 +11,7 @@
 #define SAMPLE_RATE 8000  // Частота дискретизации
 #define PWM_TOP 255       // Частота PWM = 16МГц / (1 * 256) = 62.5 кГц
 
-volatile uint16_t currentSample = 0;
+static int currentSample = 0;
 
 void setupTimer1_PWM() {
     DDRB |= (1 << PB1);       // PB1 (OC1A) как выход
@@ -26,14 +27,22 @@ void setupTimer0_Interrupt() {
     TIMSK0 = (1 << OCIE0A);  // Разрешить прерывание
 }
 
-Sound queue[18];
-int queue_head = 0;
-int queue_end = 0;
+static const Sound *const queue[] = {
+    &SOUND_DZIN, &SOUND_BUMP, &SOUND_DZIN, &SOUND_DZIN,
+    &SOUND_BUMP, &SOUND_HI, &SOUND_BUMP, &SOUND_DZIN,
+    &SOUND_DZIN, &SOUND_BUMP, &SOUND_DZIN, &SOUND_DZIN,
+    &SOUND_HI, &SOUND_BUMP, &SOUND_BUMP, &SOUND_DZIN,
+    &SOUND_DZIN, &SOUND_BUMP, &SOUND_DZIN, &SOUND_DZIN,
+    &SOUND_BUMP, &SOUND_BUMP, &SOUND_DZIN, &SOUND_HI,
+};
+static size_t queue_head = 0;
+static const size_t queue_end = sizeof queue / sizeof queue[0];
+
 ISR(TIMER0_COMPA_vect) {
-    if (queue_head != queue_end) {
-        Sound current_sound = queue[queue_head];
-        if (currentSample < current_sound.length) {
-            uint8_t sample = pgm_read_byte(&current_sound.start[currentSample++]);
+    if (queue_head < queue_end) {
+        const Sound *current_sound = queue[queue_head];
+        if (currentSample < current_sound->length) {
+            uint8_t sample = pgm_read_byte(&current_sound->start[currentSample++]);
             OCR1A = sample;
         } else {
             ++queue_head;
@@ -48,31 +57,6 @@ ISR(TIMER0_COMPA_vect) {
 int main() {
     setupTimer1_PWM();
     setupTimer0_Interrupt();
-
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_HI;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_HI;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_BUMP;
-    queue[queue_end++] = SOUND_DZIN;
-    queue[queue_end++] = SOUND_HI;
 
     sei();
     while (1) {}
